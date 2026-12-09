@@ -7,8 +7,8 @@ export interface ScheduledLesson {
 
 export const WEEKLY_SCHEDULE: ScheduledLesson[] = [
   { dayOfWeek: 2, startTime: "13:00", endTime: "14:00", lessonName: "Seminer" },
-  { dayOfWeek: 4, startTime: "13:00", endTime: "14:00", lessonName: "Yavuz Hoca Ders" },
-  { dayOfWeek: 5, startTime: "10:00", endTime: "11:00", lessonName: "Atila Hoca Ders" },
+  { dayOfWeek: 4, startTime: "13:00", endTime: "14:00", lessonName: "Atila Hoca Ders" },
+  { dayOfWeek: 5, startTime: "10:00", endTime: "11:00", lessonName: "Yavuz Hoca Ders" },
   { dayOfWeek: 5, startTime: "11:00", endTime: "12:00", lessonName: "Asistan Vaka Sunumu" },
   { dayOfWeek: 5, startTime: "14:00", endTime: "16:00", lessonName: "Esra-Ahmet Hoca Ders" },
 ];
