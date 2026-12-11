@@ -3,7 +3,6 @@
 import { useEffect, useState, useCallback, useRef } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
-import { WORK_LOCATIONS, isExempt } from "@/lib/assistants";
 import {
   Assistant,
   AttendanceRecord,
@@ -21,7 +20,9 @@ import {
 // işaretlemeyi engeller. Gerçek koruma sunucu tarafında yapılmalı.
 const ADMIN_PASSWORD = "SakaryaPsikiyatri";
 
-type Filtre = "all" | Status;
+// Yoklama iki durumlu: Evet (var) / Hayır (geri kalan her şey).
+type Filtre = "all" | "var" | "yok";
+const evetMi = (s: Status) => s === "var";
 
 export default function YoklamaListePage() {
   const params = useParams();
@@ -119,20 +120,12 @@ export default function YoklamaListePage() {
     kaydet(yeni);
   };
 
-  const muafYap = (assistantId: number, location: string) =>
-    kaydet({
-      assistantId,
-      status: "muaf",
-      workLocation: location,
-      timestamp: new Date().toISOString(),
-    });
-
   /** Görünen kişilerin tamamını tek istekte işaretler. */
-  const topluIsaretle = async (status: Status) => {
+  const topluIsaretle = async (status: "var" | "yok") => {
     if (!session) return;
     const hedef = gosterilen.map((r) => r.assistantId);
     if (hedef.length === 0) return;
-    if (!confirm(`${hedef.length} kişi "${status.toUpperCase()}" olarak işaretlensin mi?`))
+    if (!confirm(`${hedef.length} kişi "${status === "var" ? "Evet" : "Hayır"}" olarak işaretlensin mi?`))
       return;
 
     const oncesi = session;
@@ -171,13 +164,11 @@ export default function YoklamaListePage() {
   }
 
   const isim = new Map(assistants.map((a) => [a.id, a.name]));
-  const sayim = session.attendance.reduce(
-    (acc, a) => ({ ...acc, [a.status]: acc[a.status] + 1 }),
-    { var: 0, yok: 0, muaf: 0 } as Record<Status, number>
-  );
+  const evetSayisi = session.attendance.filter((a) => evetMi(a.status)).length;
+  const sayim = { var: evetSayisi, yok: session.attendance.length - evetSayisi };
 
   const gosterilen = session.attendance
-    .filter((a) => filter === "all" || a.status === filter)
+    .filter((a) => filter === "all" || (filter === "var") === evetMi(a.status))
     .filter((a) =>
       arama.trim()
         ? (isim.get(a.assistantId) ?? "").toLocaleLowerCase("tr").includes(
@@ -231,11 +222,10 @@ export default function YoklamaListePage() {
         </div>
       )}
 
-      <div className="grid grid-cols-4 gap-3 mb-4">
+      <div className="grid grid-cols-3 gap-3 mb-4">
         {kutu("Toplam", session.attendance.length, "all", "text-gray-900", "border-blue-500 bg-blue-50")}
-        {kutu("Var", sayim.var, "var", "text-green-600", "border-green-500 bg-green-50")}
-        {kutu("Yok", sayim.yok, "yok", "text-red-600", "border-red-500 bg-red-50")}
-        {kutu("Muaf", sayim.muaf, "muaf", "text-yellow-600", "border-yellow-500 bg-yellow-50")}
+        {kutu("Evet", sayim.var, "var", "text-green-600", "border-green-500 bg-green-50")}
+        {kutu("Hayır", sayim.yok, "yok", "text-red-600", "border-red-500 bg-red-50")}
       </div>
 
       <input
@@ -283,13 +273,13 @@ export default function YoklamaListePage() {
               onClick={() => topluIsaretle("var")}
               className="text-xs bg-green-100 text-green-800 px-3 py-1.5 rounded-lg hover:bg-green-200"
             >
-              Görünenleri Var yap
+              Görünenleri Evet yap
             </button>
             <button
               onClick={() => topluIsaretle("yok")}
               className="text-xs bg-red-100 text-red-800 px-3 py-1.5 rounded-lg hover:bg-red-200"
             >
-              Görünenleri Yok yap
+              Görünenleri Hayır yap
             </button>
           </div>
           <button
@@ -310,12 +300,9 @@ export default function YoklamaListePage() {
                 Ad Soyad
               </th>
               <th className="text-center px-4 py-3 text-sm font-semibold text-gray-700">
-                Durum
+                Yoklama
               </th>
-              <th className="text-left px-4 py-3 text-sm font-semibold text-gray-700 hidden sm:table-cell">
-                Çalışma Yeri
-              </th>
-              <th className="text-left px-4 py-3 text-sm font-semibold text-gray-700 hidden sm:table-cell">
+              <th className="text-left px-4 py-3 text-sm font-semibold text-gray-700">
                 Saat
               </th>
               {session.active && unlocked && (
@@ -328,7 +315,7 @@ export default function YoklamaListePage() {
           <tbody>
             {gosterilen.length === 0 && (
               <tr>
-                <td colSpan={6} className="px-4 py-8 text-center text-sm text-gray-500">
+                <td colSpan={5} className="px-4 py-8 text-center text-sm text-gray-500">
                   Eşleşen kayıt yok.
                 </td>
               </tr>
@@ -342,55 +329,25 @@ export default function YoklamaListePage() {
                 <td className="px-4 py-3 text-center">
                   <span
                     className={`inline-block text-xs font-bold px-2 py-1 rounded ${
-                      record.status === "var"
+                      evetMi(record.status)
                         ? "bg-green-100 text-green-800"
-                        : record.status === "muaf"
-                        ? "bg-yellow-100 text-yellow-800"
                         : "bg-red-100 text-red-700"
                     }`}
                   >
-                    {record.status === "var"
-                      ? "VAR"
-                      : record.status === "muaf"
-                      ? `MUAF${record.workLocation ? ` (${record.workLocation})` : ""}`
-                      : "YOK"}
+                    {evetMi(record.status) ? "Evet" : "Hayır"}
                   </span>
                 </td>
-                <td className="px-4 py-3 text-sm text-gray-500 hidden sm:table-cell">
-                  {record.workLocation || "-"}
-                </td>
-                <td className="px-4 py-3 text-sm text-gray-500 hidden sm:table-cell">
-                  {saat(record.timestamp)}
+                <td className="px-4 py-3 text-sm text-gray-500">
+                  {evetMi(record.status) ? saat(record.timestamp) : "-"}
                 </td>
                 {session.active && unlocked && (
                   <td className="px-4 py-3 text-center">
-                    <div className="flex gap-1 justify-center">
-                      <button
-                        onClick={() => durumDegistir(record)}
-                        className="text-xs bg-blue-100 text-blue-700 px-2 py-1 rounded hover:bg-blue-200"
-                      >
-                        {record.status === "var" ? "Yok Yap" : "Var Yap"}
-                      </button>
-                      <select
-                        onChange={(e) => {
-                          if (e.target.value) {
-                            muafYap(record.assistantId, e.target.value);
-                            e.target.value = "";
-                          }
-                        }}
-                        className="text-xs border rounded px-1 py-1 text-gray-600"
-                        defaultValue=""
-                      >
-                        <option value="" disabled>
-                          Muaf
-                        </option>
-                        {WORK_LOCATIONS.filter((l) => isExempt(l)).map((loc) => (
-                          <option key={loc} value={loc}>
-                            {loc}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
+                    <button
+                      onClick={() => durumDegistir(record)}
+                      className="text-xs bg-blue-100 text-blue-700 px-2 py-1 rounded hover:bg-blue-200"
+                    >
+                      {evetMi(record.status) ? "Hayır Yap" : "Evet Yap"}
+                    </button>
                   </td>
                 )}
               </tr>

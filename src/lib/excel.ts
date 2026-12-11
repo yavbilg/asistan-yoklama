@@ -1,17 +1,21 @@
 import ExcelJS from "exceljs";
 import { Assistant, Session, Status } from "./db";
 
-const STATUS_LABEL: Record<Status, string> = {
-  var: "VAR",
-  yok: "YOK",
-  muaf: "MUAF",
-};
+/**
+ * Yoklama yalnızca iki durumludur: QR okutan (ya da elle işaretlenen) "Evet",
+ * diğer herkes "Hayır". Eski kayıtlardaki "muaf" da artık "Hayır" sayılır;
+ * veritabanındaki ham değer değiştirilmedi.
+ */
+const evetMi = (s: Status | undefined) => s === "var";
+const etiket = (s: Status | undefined) => (evetMi(s) ? "Evet" : "Hayır");
 
-const FILL: Record<Status, string> = {
-  var: "FFD8F0DC",
-  yok: "FFF8D7DA",
-  muaf: "FFFDECC8",
-};
+const DOLGU_EVET = "FFD8F0DC";
+const DOLGU_HAYIR = "FFF8D7DA";
+const dolgu = (s: Status | undefined): ExcelJS.Fill => ({
+  type: "pattern",
+  pattern: "solid",
+  fgColor: { argb: evetMi(s) ? DOLGU_EVET : DOLGU_HAYIR },
+});
 
 export function trDate(iso: string): string {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso;
@@ -63,41 +67,30 @@ export function buildSessionSheet(
   ws.addRow([`${trDate(session.date)}  ${session.startTime} - ${session.endTime}`]);
   ws.addRow([]);
 
-  const header = ws.addRow(["Ad Soyad", "Durum", "Çalışma Yeri", "Saat"]);
+  const header = ws.addRow(["Ad Soyad", "Yoklama", "Saat"]);
   styleHeader(header);
 
   const byId = new Map(session.attendance.map((a) => [a.assistantId, a]));
 
-  // İşaretlenmemiş kişiler de listede görünsün, boş kalmasın.
+  let evet = 0;
   for (const person of assistants) {
     const rec = byId.get(person.id);
+    if (evetMi(rec?.status)) evet++;
     const row = ws.addRow([
       person.name,
-      rec ? STATUS_LABEL[rec.status] : "-",
-      rec?.workLocation || "-",
-      trTime(rec?.timestamp),
+      etiket(rec?.status),
+      // Saat yalnızca yoklama verenler için anlamlı.
+      evetMi(rec?.status) ? trTime(rec?.timestamp) : "-",
     ]);
-    if (rec) {
-      row.getCell(2).fill = {
-        type: "pattern",
-        pattern: "solid",
-        fgColor: { argb: FILL[rec.status] },
-      };
-    }
+    row.getCell(2).fill = dolgu(rec?.status);
   }
 
-  const counts = { var: 0, yok: 0, muaf: 0 };
-  for (const a of session.attendance) counts[a.status]++;
-
   ws.addRow([]);
-  ws.addRow([
-    "Toplam",
-    `VAR: ${counts.var}`,
-    `YOK: ${counts.yok}`,
-    `MUAF: ${counts.muaf}`,
-  ]).font = { bold: true };
+  ws.addRow(["Toplam", `Evet: ${evet}`, `Hayır: ${assistants.length - evet}`]).font = {
+    bold: true,
+  };
 
-  ws.columns = [{ width: 28 }, { width: 12 }, { width: 18 }, { width: 10 }];
+  ws.columns = [{ width: 28 }, { width: 12 }, { width: 10 }];
   return ws;
 }
 
@@ -130,9 +123,8 @@ export async function overallWorkbook(
   const header = ws.addRow([
     "Ad Soyad",
     ...ordered.map((s) => `${s.lessonName}\n${trDate(s.date)}`),
-    "VAR",
-    "YOK",
-    "MUAF",
+    "Evet",
+    "Hayır",
     "Devam %",
   ]);
   styleHeader(header);
@@ -144,43 +136,34 @@ export async function overallWorkbook(
 
   for (const person of assistants) {
     const cells: string[] = [];
-    const counts = { var: 0, yok: 0, muaf: 0 };
+    let evet = 0;
+    let hayir = 0;
 
     for (const s of ordered) {
       const rec = lookup.get(s.id)?.get(person.id);
-      if (rec) {
-        counts[rec.status]++;
-        cells.push(STATUS_LABEL[rec.status]);
-      } else {
+      if (!rec) {
+        // Kişi o oturum açıldığında listede değildi (sonradan eklenmiş).
         cells.push("-");
+      } else if (evetMi(rec.status)) {
+        evet++;
+        cells.push("Evet");
+      } else {
+        hayir++;
+        cells.push("Hayır");
       }
     }
 
-    // Muaf olunan oturumlar oranın dışında tutulur.
-    const payda = counts.var + counts.yok;
-    const oran = payda ? Math.round((counts.var / payda) * 100) : null;
+    const payda = evet + hayir;
+    const oran = payda ? Math.round((evet / payda) * 100) : null;
 
-    const row = ws.addRow([
-      person.name,
-      ...cells,
-      counts.var,
-      counts.yok,
-      counts.muaf,
-      oran === null ? "-" : oran / 100,
-    ]);
+    const row = ws.addRow([person.name, ...cells, evet, hayir, oran === null ? "-" : oran / 100]);
 
     ordered.forEach((s, i) => {
       const rec = lookup.get(s.id)?.get(person.id);
-      if (rec) {
-        row.getCell(i + 2).fill = {
-          type: "pattern",
-          pattern: "solid",
-          fgColor: { argb: FILL[rec.status] },
-        };
-      }
+      if (rec) row.getCell(i + 2).fill = dolgu(rec.status);
     });
 
-    if (oran !== null) row.getCell(ordered.length + 5).numFmt = "0%";
+    if (oran !== null) row.getCell(ordered.length + 4).numFmt = "0%";
   }
 
   ws.getColumn(1).width = 28;

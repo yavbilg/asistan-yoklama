@@ -5,7 +5,6 @@ import Link from "next/link";
 import {
   Session,
   SessionSummary,
-  ScheduleInfo,
   fetchSessions,
   fetchActiveSession,
   startSession,
@@ -27,7 +26,6 @@ export default function AdminPage() {
   const [hata, setHata] = useState("");
   const [raporBas, setRaporBas] = useState("");
   const [raporBit, setRaporBit] = useState("");
-  const [cizelge, setCizelge] = useState<ScheduleInfo | null>(null);
   const [aciliyor, setAciliyor] = useState(false);
 
   const veriYenile = useCallback(async () => {
@@ -62,7 +60,7 @@ export default function AdminPage() {
     if (!name.trim() || aciliyor) return;
     setAciliyor(true);
     try {
-      const { schedule } = await startSession({
+      await startSession({
         lessonName: name.trim(),
         date: bugun(),
         startTime: start,
@@ -70,7 +68,6 @@ export default function AdminPage() {
       });
       setShowNewSession(false);
       setLessonName("");
-      setCizelge(schedule ?? null);
       await veriYenile();
     } catch (e) {
       setHata(e instanceof Error ? e.message : "Oturum açılamadı.");
@@ -105,11 +102,12 @@ export default function AdminPage() {
     window.location.href = `/api/export${p.toString() ? `?${p}` : ""}`;
   };
 
+  // İki durum: Evet (var) / Hayır (geri kalan her şey).
   const aktifSayim = activeSession
-    ? activeSession.attendance.reduce(
-        (acc, a) => ({ ...acc, [a.status]: acc[a.status] + 1 }),
-        { var: 0, yok: 0, muaf: 0 } as Record<string, number>
-      )
+    ? (() => {
+        const evet = activeSession.attendance.filter((a) => a.status === "var").length;
+        return { evet, hayir: activeSession.attendance.length - evet };
+      })()
     : null;
 
   return (
@@ -120,12 +118,6 @@ export default function AdminPage() {
           <p className="text-gray-500 mt-1">Sakarya Psikiyatri Ana Bilim Dalı</p>
         </div>
         <div className="flex gap-2 shrink-0">
-          <Link
-            href="/cizelge"
-            className="text-sm text-gray-600 hover:text-gray-900 border rounded-lg px-3 py-2 whitespace-nowrap"
-          >
-            Çizelge
-          </Link>
           <Link
             href="/asistanlar"
             className="text-sm text-gray-600 hover:text-gray-900 border rounded-lg px-3 py-2 whitespace-nowrap"
@@ -138,36 +130,6 @@ export default function AdminPage() {
       {hata && (
         <div className="mb-6 bg-red-50 border border-red-200 text-red-700 rounded-xl p-4 text-sm">
           {hata}
-        </div>
-      )}
-
-      {cizelge && (
-        <div
-          className={`mb-6 rounded-xl p-4 text-sm border ${
-            cizelge.warnings.length > 0
-              ? "bg-yellow-50 border-yellow-300 text-yellow-900"
-              : "bg-blue-50 border-blue-200 text-blue-900"
-          }`}
-        >
-          <div className="flex items-start justify-between gap-3">
-            <p className="font-medium">
-              Görev çizelgesi: {cizelge.matched} kişi otomatik muaf işaretlendi
-              {cizelge.sheetName && ` (${cizelge.sheetName})`}
-            </p>
-            <button
-              onClick={() => setCizelge(null)}
-              className="text-xs underline shrink-0"
-            >
-              kapat
-            </button>
-          </div>
-          {cizelge.warnings.length > 0 && (
-            <ul className="mt-2 list-disc list-inside space-y-0.5">
-              {cizelge.warnings.map((w, i) => (
-                <li key={i}>{w}</li>
-              ))}
-            </ul>
-          )}
         </div>
       )}
 
@@ -205,7 +167,7 @@ export default function AdminPage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-4 gap-3">
+              <div className="grid grid-cols-3 gap-3">
                 <div className="bg-white rounded-lg p-3 text-center">
                   <div className="text-2xl font-bold text-gray-900">
                     {activeSession.attendance.length}
@@ -213,16 +175,12 @@ export default function AdminPage() {
                   <div className="text-xs text-gray-500">Toplam</div>
                 </div>
                 <div className="bg-white rounded-lg p-3 text-center">
-                  <div className="text-2xl font-bold text-green-600">{aktifSayim.var}</div>
-                  <div className="text-xs text-gray-500">Var</div>
+                  <div className="text-2xl font-bold text-green-600">{aktifSayim.evet}</div>
+                  <div className="text-xs text-gray-500">Evet</div>
                 </div>
                 <div className="bg-white rounded-lg p-3 text-center">
-                  <div className="text-2xl font-bold text-red-600">{aktifSayim.yok}</div>
-                  <div className="text-xs text-gray-500">Yok</div>
-                </div>
-                <div className="bg-white rounded-lg p-3 text-center">
-                  <div className="text-2xl font-bold text-yellow-600">{aktifSayim.muaf}</div>
-                  <div className="text-xs text-gray-500">Muaf</div>
+                  <div className="text-2xl font-bold text-red-600">{aktifSayim.hayir}</div>
+                  <div className="text-xs text-gray-500">Hayır</div>
                 </div>
               </div>
 
@@ -268,7 +226,7 @@ export default function AdminPage() {
                           }
                           className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 text-sm font-medium disabled:opacity-50"
                         >
-                          {aciliyor ? "Çizelge okunuyor…" : "Yoklama Başlat"}
+                          {aciliyor ? "Açılıyor…" : "Yoklama Başlat"}
                         </button>
                       )}
                     </div>
@@ -332,7 +290,7 @@ export default function AdminPage() {
                       onClick={() => oturumAc(lessonName, startTime, endTime)}
                       className="bg-green-600 text-white px-6 py-2 rounded-lg hover:bg-green-700 font-medium disabled:opacity-50"
                     >
-                      {aciliyor ? "Çizelge okunuyor…" : "Oluştur"}
+                      {aciliyor ? "Açılıyor…" : "Oluştur"}
                     </button>
                     <button
                       onClick={() => setShowNewSession(false)}
@@ -400,9 +358,8 @@ export default function AdminPage() {
                         )}
                       </h3>
                       <p className="text-sm text-gray-500">
-                        {trTarih(session.date)} | {session.startTime}-{session.endTime} | Var:{" "}
-                        {session.counts.var} Yok: {session.counts.yok} Muaf:{" "}
-                        {session.counts.muaf}
+                        {trTarih(session.date)} | {session.startTime}-{session.endTime} | Evet:{" "}
+                        {session.counts.var} Hayır: {session.counts.yok + session.counts.muaf}
                       </p>
                     </div>
                     <div className="flex gap-3 shrink-0">

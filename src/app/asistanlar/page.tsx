@@ -159,10 +159,6 @@ export default function AsistanlarPage() {
             Ekle
           </button>
         </div>
-        <p className="text-xs text-gray-500 mt-2">
-          Başlangıç tarihi kıdem hesabında kullanılır: 42 ayı dolduran asistan derslerden
-          otomatik muaf sayılır.
-        </p>
       </div>
 
       <div className="flex items-center justify-between mb-3">

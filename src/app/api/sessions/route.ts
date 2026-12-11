@@ -7,11 +7,7 @@ import {
   listAssistants,
   markAttendanceBulk,
   getSession,
-  getDutyAssignments,
-  getRotationsForDate,
 } from "@/lib/db";
-import { initialAttendance } from "@/lib/exemptions";
-import { isExempt, type WorkLocation } from "@/lib/assistants";
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const TIME_RE = /^\d{2}:\d{2}$/;
@@ -52,42 +48,17 @@ export async function POST(req: NextRequest) {
   const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const session = await createSession({ id, lessonName, date, startTime, endTime });
 
-  // Yeni oturumsa herkesi başlangıç durumuna yaz. Aynı slot yeniden açıldıysa
-  // mevcut yoklamaya dokunulmaz — girilmiş işaretlemeler silinmesin.
+  // Yeni oturumda herkes "Hayır" (yok) başlar; QR okutan "Evet" olur.
+  // Rotasyon, görev çizelgesi ya da kıdem muafiyeti artık uygulanmıyor.
+  // Aynı slot yeniden açıldıysa mevcut yoklamaya dokunulmaz.
   if (session.attendance.length === 0) {
-    const [assistants, gorevler, rotasyonlar] = await Promise.all([
-      listAssistants(),
-      // İkisi de önceden yüklenip veritabanına yazıldığı için dış çağrı yok.
-      getDutyAssignments(date),
-      getRotationsForDate(date),
-    ]);
-
-    // Önce aylık rotasyon (kişi o ay nerede), üstüne günlük görev (o gün ne
-    // yapıyor) — günlük bilgi daha özel olduğu için sonra uygulanır.
-    const muaf: Record<number, WorkLocation> = {};
-    for (const [id, yer] of Object.entries({ ...rotasyonlar, ...gorevler })) {
-      if (isExempt(yer)) muaf[Number(id)] = yer as WorkLocation;
-    }
-
-    await markAttendanceBulk(session.id, initialAttendance(assistants, muaf));
-    const dolu = await getSession(session.id);
-
-    return Response.json(
-      {
-        session: dolu ?? session,
-        schedule: {
-          matched: Object.keys(muaf).length,
-          warnings:
-            Object.keys(gorevler).length === 0
-              ? [
-                  `${date} için görev çizelgesi yüklenmemiş. Yalnızca kıdem ve ` +
-                    `sabit muafiyetler uygulandı.`,
-                ]
-              : [],
-        },
-      },
-      { status: 201 }
+    const assistants = await listAssistants();
+    await markAttendanceBulk(
+      session.id,
+      assistants.map((a) => ({ assistantId: a.id, status: "yok" as const }))
     );
+    const dolu = await getSession(session.id);
+    return Response.json({ session: dolu ?? session }, { status: 201 });
   }
 
   return Response.json({ session }, { status: 201 });
