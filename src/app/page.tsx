@@ -119,6 +119,12 @@ export default function AdminPage() {
         </div>
         <div className="flex gap-2 shrink-0">
           <Link
+            href="/ekran"
+            className="text-sm text-gray-600 hover:text-gray-900 border rounded-lg px-3 py-2 whitespace-nowrap"
+          >
+            Sunum Ekranı
+          </Link>
+          <Link
             href="/asistanlar"
             className="text-sm text-gray-600 hover:text-gray-900 border rounded-lg px-3 py-2 whitespace-nowrap"
           >
