@@ -11,12 +11,13 @@ Get-CimInstance Win32_Process -Filter "Name='msedge.exe' OR Name='chrome.exe'" -
   ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 Start-Sleep -Milliseconds 700
 
+# Önce Chrome; Chrome yüklü değilse Edge (Windows ile hep gelir).
 $adaylar = @(
-  @{ Yol = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"; Edge = $true },
-  @{ Yol = "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe";       Edge = $true },
   @{ Yol = "$env:ProgramFiles\Google\Chrome\Application\chrome.exe";         Edge = $false },
   @{ Yol = "${env:ProgramFiles(x86)}\Google\Chrome\Application\chrome.exe";  Edge = $false },
-  @{ Yol = "$env:LOCALAPPDATA\Google\Chrome\Application\chrome.exe";         Edge = $false }
+  @{ Yol = "$env:LOCALAPPDATA\Google\Chrome\Application\chrome.exe";         Edge = $false },
+  @{ Yol = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"; Edge = $true },
+  @{ Yol = "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe";       Edge = $true }
 )
 $t = $adaylar | Where-Object { $_.Yol -and (Test-Path $_.Yol) } | Select-Object -First 1
 
