@@ -128,3 +128,14 @@ CREATE TABLE IF NOT EXISTS used_tokens (
   used_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (token, session_id, assistant_id)
 );
+
+-- Sunum ekranındaki "Bugün bu ders yok" kaydı. Sunucuda tutulur ki sunum
+-- bilgisayarının ders saatindeki tekrar denemeleri de görebilsin; yalnızca
+-- tarayıcıda dursaydı ekran kapatılınca her denemede yeniden açılırdı.
+CREATE TABLE IF NOT EXISTS ders_iptal (
+  tarih      DATE NOT NULL,
+  ders       TEXT NOT NULL,
+  baslangic  TEXT NOT NULL,              -- "13:00"
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (tarih, ders, baslangic)
+);

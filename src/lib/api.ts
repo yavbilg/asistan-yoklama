@@ -184,3 +184,28 @@ export function saat(iso?: string): string {
   if (isNaN(d.getTime())) return "-";
   return SAAT_BICIMI.format(d);
 }
+
+/* ---------- Sunum ekranı ---------- */
+
+export interface EkranDurumu {
+  tarih: string;
+  oturum: { id: string; active: boolean } | null;
+  iptal: boolean;
+}
+
+export async function fetchEkranDurumu(ders: string, baslangic: string): Promise<EkranDurumu> {
+  const q = new URLSearchParams({ ders, baslangic });
+  return istek<EkranDurumu>(`/api/ekran?${q}`, { cache: "no-store" });
+}
+
+export async function dersIptal(
+  ders: string,
+  baslangic: string,
+  tarih: string,
+  iptal: boolean
+): Promise<void> {
+  await istek("/api/ekran", {
+    method: "POST",
+    body: JSON.stringify({ ders, baslangic, tarih, iptal }),
+  });
+}

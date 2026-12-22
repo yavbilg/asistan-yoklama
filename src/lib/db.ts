@@ -587,3 +587,56 @@ export async function unbindDevice(assistantId: number): Promise<boolean> {
   const rows = await sql`DELETE FROM devices WHERE assistant_id = ${assistantId} RETURNING 1`;
   return rows.length > 0;
 }
+
+/* ---------- Sunum ekranı ---------- */
+
+export interface EkranDurumu {
+  /** Bu dersin bugünkü yoklama oturumu; hiç açılmadıysa null. */
+  oturum: { id: string; active: boolean } | null;
+  /** "Bugün bu ders yok" denmiş mi? */
+  iptal: boolean;
+}
+
+export async function getEkranDurumu(
+  tarih: string,
+  ders: string,
+  baslangic: string
+): Promise<EkranDurumu> {
+  const [oturumlar, iptaller] = await Promise.all([
+    sql`
+      SELECT id, active FROM sessions
+      WHERE date = ${tarih} AND lesson_name = ${ders}
+        AND to_char(start_time, 'HH24:MI') = ${baslangic}
+      LIMIT 1
+    `,
+    sql`
+      SELECT 1 FROM ders_iptal
+      WHERE tarih = ${tarih} AND ders = ${ders} AND baslangic = ${baslangic}
+    `,
+  ]);
+  const o = oturumlar[0];
+  return {
+    oturum: o ? { id: String(o.id), active: Boolean(o.active) } : null,
+    iptal: iptaller.length > 0,
+  };
+}
+
+export async function setDersIptal(
+  tarih: string,
+  ders: string,
+  baslangic: string,
+  iptal: boolean
+): Promise<void> {
+  if (iptal) {
+    await sql`
+      INSERT INTO ders_iptal (tarih, ders, baslangic)
+      VALUES (${tarih}, ${ders}, ${baslangic})
+      ON CONFLICT DO NOTHING
+    `;
+  } else {
+    await sql`
+      DELETE FROM ders_iptal
+      WHERE tarih = ${tarih} AND ders = ${ders} AND baslangic = ${baslangic}
+    `;
+  }
+}

@@ -1,14 +1,22 @@
 ﻿ASİSTAN YOKLAMA - SUNUM BİLGİSAYARI KURULUMU
 
 Ne yapar?
-  Her dersten 5 dakika önce yoklama ekranını tam ekran açar. Ders saati
-  gelince yoklama kendiliğinden başlar ve QR kod görünür. Kimsenin bir şey
-  yapmasına gerek yoktur.
+  Her ders için yoklama ekranını tam ekran açar. Ders saati gelince yoklama
+  kendiliğinden başlar ve QR kod görünür. Kimsenin bir şey yapmasına gerek
+  yoktur.
+
+  Ekran her ders için dört kez açılmayı dener: dersten 5 dk önce, ders
+  saatinde, 5 dk sonra ve 10 dk sonra. Biri tutmazsa sıradaki dener. Ekran
+  zaten açıksa ya da yoklama yapılıp kapatıldıysa denemeler bir şey yapmaz.
+
+  Ders başlayalı 10 dakika olduğu hâlde yoklama yoksa ekranda kırmızı
+  "YOKLAMA ALINMADI" uyarısı çıkar. "Yoklamayı Şimdi Başlat" düğmesiyle
+  başlatılabilir.
 
 Kurulum (bir kez):
   1. Bu klasörü sunum bilgisayarına çıkarın (zip'ten çıkarmadan ÇALIŞMAZ).
   2. Kur.bat dosyasına çift tıklayın.
-  3. Ekranda açılış saatleri listelenir. Bitti.
+  3. Ekranda deneme saatleri listelenir. Bitti.
 
 Ders programı değişirse:
   Kur.bat'a tekrar çift tıklayın. Program siteden yeniden okunur.
@@ -21,6 +29,7 @@ Elle açmak için: masaüstündeki "Yoklama Ekranı" kısayolu.
 
 Bilmeniz gerekenler:
   - Bilgisayar o saatte açık ve Windows oturumu açık olmalı.
-  - Dersin yapılmayacağı gün ekranda "Bugün bu ders yok" düğmesine basın;
-    basılmazsa o ders için boş bir yoklama oluşur.
+  - Dersin yapılmayacağı gün ekranda "Bugün bu ders yok" düğmesine basın.
+    Basılmazsa ders saatinde boş bir yoklama açılır. Basıldıktan sonra
+    ekran o ders için bir daha açılmaz.
   - Yoklamayı ana sayfadan kapattıysanız ekran onu kendiliğinden yeniden açmaz.

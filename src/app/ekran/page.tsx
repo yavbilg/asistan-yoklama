@@ -1,15 +1,25 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { fetchSessions, startSession } from "@/lib/api";
+import { dersIptal, fetchEkranDurumu, startSession } from "@/lib/api";
 import { getDayName, type ScheduledLesson } from "@/lib/schedule";
-import { istanbulSimdi, guncelDers, siradakiDers, dk, ONCEDEN_DK } from "@/lib/ekran";
+import {
+  istanbulSimdi,
+  guncelDers,
+  siradakiDers,
+  dk,
+  ekranKarari,
+  ONCEDEN_DK,
+  GEC_UYARI_DK,
+} from "@/lib/ekran";
 import QrGosterge from "../qr/QrGosterge";
 
 /**
  * Sunum bilgisayarı ekranı. Kendi kendine çalışır:
  *   - Ders saatinden ONCEDEN_DK önce dersi duyurur,
  *   - ders saati gelince yoklamayı KENDİSİ başlatır ve QR'ı gösterir,
+ *   - ders başlayalı GEC_UYARI_DK olduğu hâlde yoklama yoksa kırmızı
+ *     "YOKLAMA ALINMADI" uyarısı gösterir,
  *   - ders bitince sıradaki dersi beklemeye geçer.
  * Bilgisayardaki zamanlanmış görev bu sayfayı ders saatinde tam ekran açar.
  */
@@ -20,32 +30,13 @@ type Durum =
   | { tur: "bekliyor"; ders: ScheduledLesson; kalanDk: number }
   | { tur: "qr"; ders: ScheduledLesson; sessionId: string }
   | { tur: "kapali"; ders: ScheduledLesson }
-  | { tur: "iptal"; ders: ScheduledLesson };
+  | { tur: "iptal"; ders: ScheduledLesson }
+  | { tur: "alinmadi"; ders: ScheduledLesson };
 
 const YOKLAMA_SIKLIGI_MS = 15_000;
 
-const anahtar = (tarih: string, l: ScheduledLesson) => `ekran-iptal:${tarih}|${l.startTime}|${l.lessonName}`;
-
-// Tarayıcı depolaması yoksa (gizli pencere vb.) yalnızca bellekte tutulur.
-const bellek = new Set<string>();
-function iptalEdildiMi(k: string): boolean {
-  try {
-    if (localStorage.getItem(k)) return true;
-  } catch {}
-  return bellek.has(k);
-}
-function iptalEt(k: string) {
-  bellek.add(k);
-  try {
-    localStorage.setItem(k, "1");
-  } catch {}
-}
-function iptaliKaldir(k: string) {
-  bellek.delete(k);
-  try {
-    localStorage.removeItem(k);
-  } catch {}
-}
+// Aynı dersi bir sayfa açıklığında iki kez otomatik başlatmamak için.
+const anahtar = (tarih: string, l: ScheduledLesson) => `${tarih}|${l.startTime}|${l.lessonName}`;
 
 const SAAT = new Intl.DateTimeFormat("tr-TR", {
   timeZone: "Europe/Istanbul",
@@ -63,9 +54,6 @@ export default function EkranPage() {
   const calisiyor = useRef(false);
 
   const baslat = useCallback(async (ders: ScheduledLesson, tarih: string) => {
-    const k = anahtar(tarih, ders);
-    baslatilan.current.add(k);
-    iptaliKaldir(k);
     const { session } = await startSession({
       lessonName: ders.lessonName,
       date: tarih,
@@ -78,43 +66,66 @@ export default function EkranPage() {
   const kontrol = useCallback(async () => {
     if (calisiyor.current) return;
     calisiyor.current = true;
+    const simdi = istanbulSimdi();
+    const ders = guncelDers(simdi);
     try {
-      const simdi = istanbulSimdi();
-      const ders = guncelDers(simdi);
-
       if (!ders) {
         setDurum({ tur: "bos", siradaki: siradakiDers(simdi) });
         setHata("");
         return;
       }
 
-      const k = anahtar(simdi.tarih, ders);
-      const oturumlar = await fetchSessions();
-      const mevcut = oturumlar.find(
-        (s) =>
-          s.date === simdi.tarih && s.lessonName === ders.lessonName && s.startTime === ders.startTime
-      );
+      const d = await fetchEkranDurumu(ders.lessonName, ders.startTime);
+      const karar = ekranKarari(simdi, ders, d);
 
-      if (mevcut?.active) {
-        setDurum({ tur: "qr", ders, sessionId: mevcut.id });
-      } else if (mevcut) {
-        // Biri ana sayfadan elle kapattıysa ekran kendiliğinden yeniden AÇMAZ.
-        setDurum({ tur: "kapali", ders });
-      } else if (iptalEdildiMi(k)) {
-        setDurum({ tur: "iptal", ders });
-      } else if (simdi.dakika >= dk(ders.startTime) && !baslatilan.current.has(k)) {
-        await baslat(ders, simdi.tarih);
-      } else {
+      if (karar === "qr") setDurum({ tur: "qr", ders, sessionId: d.oturum!.id });
+      // Biri ana sayfadan elle kapattıysa ekran kendiliğinden yeniden AÇMAZ.
+      else if (karar === "kapali") setDurum({ tur: "kapali", ders });
+      else if (karar === "iptal") setDurum({ tur: "iptal", ders });
+      else if (karar === "alinmadi") setDurum({ tur: "alinmadi", ders });
+      else if (karar === "bekliyor")
         setDurum({ tur: "bekliyor", ders, kalanDk: dk(ders.startTime) - simdi.dakika });
+      else {
+        const k = anahtar(simdi.tarih, ders);
+        setDurum({ tur: "bekliyor", ders, kalanDk: 0 });
+        if (!baslatilan.current.has(k)) {
+          baslatilan.current.add(k);
+          try {
+            await baslat(ders, simdi.tarih);
+          } catch (e) {
+            // Başaramadıysa bir sonraki turda yeniden denesin.
+            baslatilan.current.delete(k);
+            throw e;
+          }
+        }
       }
       setHata("");
     } catch (e) {
       // Ağ kesintisinde ekran son hâlinde kalır, bir sonraki turda tekrar dener.
       setHata(e instanceof Error ? e.message : "Sunucuya ulaşılamadı.");
+      // Sunucuya hiç ulaşılamıyorsa da süre dolunca uyarı çıksın; ama bu dersin
+      // QR'ı zaten ekrandaysa (anlık kopma) ona dokunma.
+      if (ders && simdi.dakika >= dk(ders.startTime) + GEC_UYARI_DK) {
+        setDurum((onceki) =>
+          "ders" in onceki && onceki.ders === ders && onceki.tur !== "bekliyor"
+            ? onceki
+            : { tur: "alinmadi", ders }
+        );
+      }
     } finally {
       calisiyor.current = false;
     }
   }, [baslat]);
+
+  const iptalEt = useCallback(async (ders: ScheduledLesson, tarih: string) => {
+    try {
+      await dersIptal(ders.lessonName, ders.startTime, tarih, true);
+      setDurum({ tur: "iptal", ders });
+      setHata("");
+    } catch (e) {
+      setHata(e instanceof Error ? e.message : "Kaydedilemedi.");
+    }
+  }, []);
 
   useEffect(() => {
     const tik = () => setSaat(SAAT.format(new Date()));
@@ -155,6 +166,32 @@ export default function EkranPage() {
 
         {durum.tur === "yukleniyor" && <p className="text-gray-400 text-xl">Yükleniyor…</p>}
 
+        {durum.tur === "alinmadi" && (
+          <div className="w-full max-w-3xl bg-red-50 border-4 border-red-500 rounded-3xl px-8 py-12">
+            <p className="text-red-600 text-6xl font-extrabold tracking-wide mb-4">YOKLAMA ALINMADI</p>
+            <p className="text-2xl text-red-800 mb-2">
+              <strong>{durum.ders.lessonName}</strong> — {durum.ders.startTime}
+            </p>
+            <p className="text-xl text-red-700 mb-10">
+              Ders başlayalı {GEC_UYARI_DK} dakikadan fazla oldu ama yoklama başlatılmadı.
+            </p>
+            <div className="flex flex-wrap gap-3 justify-center">
+              <button
+                onClick={() => baslat(durum.ders, simdi.tarih).catch((e) => setHata(String(e?.message ?? e)))}
+                className="bg-red-600 text-white px-8 py-4 rounded-xl text-2xl font-bold hover:bg-red-700"
+              >
+                Yoklamayı Şimdi Başlat
+              </button>
+              <button
+                onClick={() => iptalEt(durum.ders, simdi.tarih)}
+                className="bg-white text-gray-700 border border-gray-300 px-6 py-4 rounded-xl text-lg hover:bg-gray-50"
+              >
+                Bugün bu ders yok
+              </button>
+            </div>
+          </div>
+        )}
+
         {durum.tur === "qr" && (
           <>
             <h1 className="text-4xl font-bold text-gray-900 mb-1">{durum.ders.lessonName}</h1>
@@ -182,10 +219,7 @@ export default function EkranPage() {
                 Şimdi Başlat
               </button>
               <button
-                onClick={() => {
-                  iptalEt(anahtar(simdi.tarih, durum.ders));
-                  setDurum({ tur: "iptal", ders: durum.ders });
-                }}
+                onClick={() => iptalEt(durum.ders, simdi.tarih)}
                 className="bg-gray-100 text-gray-700 px-6 py-3 rounded-xl text-lg hover:bg-gray-200"
               >
                 Bugün bu ders yok

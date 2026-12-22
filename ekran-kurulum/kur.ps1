@@ -1,7 +1,9 @@
 ﻿# Asistan Yoklama - sunum bilgisayarı kurulumu
 #
-# Her dersten 5 dakika önce yoklama ekranını tam ekran açan zamanlanmış
-# görevler oluşturur. Ders programı siteden okunur; program değişirse
+# Her ders için yoklama ekranını tam ekran açan zamanlanmış görevler
+# oluşturur. Her derste dört deneme vardır: 5 dk önce, ders saatinde, 5 ve
+# 10 dk sonra. Biri tutmazsa sıradaki dener; ekran zaten açıksa denemeler
+# bir şey yapmaz. 10. dakikada hâlâ yoklama yoksa ekran kırmızı uyarı verir. Ders programı siteden okunur; program değişirse
 # Kur.bat'ı yeniden çalıştırmak yeter. Yönetici yetkisi gerekmez.
 param(
   [switch]$Kaldir,
@@ -11,11 +13,14 @@ param(
 $ErrorActionPreference = 'Stop'
 # Türkçe karakterler konsolda bozulmasın.
 try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch {}
+# Eski Windows'larda HTTPS isteği TLS 1.2'siz başarısız olur.
+try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch {}
 
 $Klasor      = Join-Path $env:LOCALAPPDATA 'AsistanYoklama'
 $GorevYolu   = '\AsistanYoklama\'
 $Kisayol     = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Yoklama Ekranı.lnk'
-$OnceDk      = 5
+# Dersin başlangıcına göre deneme dakikaları.
+$Denemeler   = -5, 0, 5, 10
 $GunlerEn    = 'Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'
 $GunlerTr    = 'Pazar','Pazartesi','Salı','Çarşamba','Perşembe','Cuma','Cumartesi'
 
@@ -37,30 +42,38 @@ Write-Host "Ders programı okunuyor: $Site/api/program"
 $program = @((Invoke-RestMethod "$Site/api/program" -TimeoutSec 30).program)
 if ($program.Count -eq 0) { throw 'Ders programı boş geldi.' }
 
-# Her ders için açılış saati: 5 dk önce. Ama o saatte BAŞKA bir ders hâlâ
-# sürüyorsa (Cuma 10:00 dersi 11:00'e kadar) o dersin sunumunun üstüne
-# açılmasın diye tam başlangıç saatinde açılır.
+# Her ders için deneme saatleri. Ders öncesi deneme, o saatte BAŞKA bir ders
+# hâlâ sürüyorsa (Cuma 10:00 dersi 11:00'e kadar) atlanır: o dersin
+# sunumunun üstüne açılmasın.
 function Dk([string]$s) { $p = $s.Split(':'); [int]$p[0] * 60 + [int]$p[1] }
+function Ss([int]$d) { '{0:D2}:{1:D2}' -f [int][math]::Floor($d / 60), [int]($d % 60) }
 $plan = foreach ($d in $program) {
   $bas = Dk $d.startTime
-  $acilis = $bas - $OnceDk
-  $suren = $program | Where-Object {
-    $_.dayOfWeek -eq $d.dayOfWeek -and (Dk $_.startTime) -lt $bas -and (Dk $_.endTime) -gt $acilis
+  $saatler = foreach ($f in $Denemeler) {
+    $t = $bas + $f
+    if ($f -lt 0) {
+      $suren = $program | Where-Object {
+        $_.dayOfWeek -eq $d.dayOfWeek -and (Dk $_.startTime) -lt $bas -and (Dk $_.endTime) -gt $t
+      }
+      if ($suren) { continue }
+    }
+    Ss $t
   }
-  if ($suren) { $acilis = $bas }
   [pscustomobject]@{
-    Gun    = [int]$d.dayOfWeek
-    Saat   = '{0:D2}:{1:D2}' -f [int][math]::Floor($acilis / 60), [int]($acilis % 60)
-    Ders   = $d.lessonName
-    Baslar = $d.startTime
+    Gun     = [int]$d.dayOfWeek
+    Ders    = ($d.lessonName -replace '"', '')
+    Baslar  = $d.startTime
+    Saatler = @($saatler)
   }
 }
 
 Write-Host ''
-Write-Host 'Yoklama ekranı şu saatlerde kendiliğinden açılacak:' -ForegroundColor Cyan
-$plan | Sort-Object Gun, Saat | ForEach-Object {
-  Write-Host ('  {0,-10} {1}   ({2}, ders {3})' -f $GunlerTr[$_.Gun], $_.Saat, $_.Ders, $_.Baslar)
+Write-Host 'Yoklama ekranı şu saatlerde açılmayı deneyecek:' -ForegroundColor Cyan
+$plan | Sort-Object Gun, Baslar | ForEach-Object {
+  Write-Host ('  {0,-10} {1} {2,-22} {3}' -f $GunlerTr[$_.Gun], $_.Baslar, $_.Ders, ($_.Saatler -join ', '))
 }
+Write-Host '  (Ekran ilk denemede açıldıysa sonrakiler bir şey yapmaz. Son denemede'
+Write-Host '   hâlâ yoklama yoksa ekranda kırmızı "YOKLAMA ALINMADI" uyarısı çıkar.)'
 Write-Host ''
 
 if ($Deneme) { Write-Host '[Deneme modu: hiçbir şey kurulmadı]' -ForegroundColor Yellow; return }
@@ -71,19 +84,21 @@ $Acici = Join-Path $Klasor 'ac.ps1'
 Copy-Item (Join-Path $PSScriptRoot 'ac.ps1') $Acici -Force
 Unblock-File $Acici -ErrorAction SilentlyContinue
 
-# 2) Eski görevleri temizle, yenilerini kur
+# 2) Eski görevleri temizle, yenilerini kur (her ders tek görev, dört tetik)
 [void](Eski-Gorevleri-Sil)
-$eylem    = New-ScheduledTaskAction -Execute 'powershell.exe' `
-              -Argument "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$Acici`""
 $ayarlar  = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
-              -ExecutionTimeLimit (New-TimeSpan -Minutes 5)
+              -ExecutionTimeLimit (New-TimeSpan -Minutes 5) -MultipleInstances IgnoreNew
 $kullanici = New-ScheduledTaskPrincipal -UserId ([Security.Principal.WindowsIdentity]::GetCurrent().Name) `
               -LogonType Interactive -RunLevel Limited
 
 foreach ($p in $plan) {
-  $tetik = New-ScheduledTaskTrigger -Weekly -DaysOfWeek $GunlerEn[$p.Gun] -At ([datetime]::ParseExact($p.Saat, 'HH:mm', $null))
-  $ad = '{0} {1} - {2}' -f $GunlerTr[$p.Gun], $p.Saat.Replace(':', '.'), $p.Ders
-  Register-ScheduledTask -TaskPath $GorevYolu -TaskName $ad -Action $eylem -Trigger $tetik `
+  $eylem = New-ScheduledTaskAction -Execute 'powershell.exe' `
+             -Argument ("-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$Acici`" -Ders `"{0}`" -Baslangic {1}" -f $p.Ders, $p.Baslar)
+  $tetikler = foreach ($s in $p.Saatler) {
+    New-ScheduledTaskTrigger -Weekly -DaysOfWeek $GunlerEn[$p.Gun] -At ([datetime]::ParseExact($s, 'HH:mm', $null))
+  }
+  $ad = '{0} {1} - {2}' -f $GunlerTr[$p.Gun], $p.Baslar.Replace(':', '.'), $p.Ders
+  Register-ScheduledTask -TaskPath $GorevYolu -TaskName $ad -Action $eylem -Trigger $tetikler `
     -Settings $ayarlar -Principal $kullanici -Description 'Asistan Yoklama ekranını açar.' | Out-Null
 }
 
@@ -91,10 +106,11 @@ foreach ($p in $plan) {
 $ws = New-Object -ComObject WScript.Shell
 $lnk = $ws.CreateShortcut($Kisayol)
 $lnk.TargetPath = 'powershell.exe'
-$lnk.Arguments = "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$Acici`""
+$lnk.Arguments = "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$Acici`" -Zorla"
 $lnk.WindowStyle = 7
 $lnk.Description = 'Asistan Yoklama ekranını açar'
 $lnk.Save()
 
-Write-Host "Kuruldu: $(@($plan).Count) zamanlanmış görev + masaüstünde 'Yoklama Ekranı' kısayolu." -ForegroundColor Green
+$tetikSayisi = ($plan | ForEach-Object { $_.Saatler.Count } | Measure-Object -Sum).Sum
+Write-Host "Kuruldu: $(@($plan).Count) ders, $tetikSayisi deneme saati + masaüstünde 'Yoklama Ekranı' kısayolu." -ForegroundColor Green
 Write-Host 'Bilgisayar açık ve oturum açılmış olduğu sürece ekran ders saatinde kendiliğinden gelir.'

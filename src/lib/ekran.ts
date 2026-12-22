@@ -76,3 +76,33 @@ export function siradakiDers(
   }
   return null;
 }
+
+/**
+ * Ders başladıktan bu kadar dakika sonra hâlâ yoklama yoksa ekran kırmızı
+ * "YOKLAMA ALINMADI" uyarısına geçer ve artık kendiliğinden başlatmaz: o
+ * noktada dersin yapılıp yapılmadığına bir insan karar versin.
+ * Sunum bilgisayarındaki son açma denemesi de bu dakikada yapılır.
+ */
+export const GEC_UYARI_DK = 10;
+
+export type EkranKarari =
+  | "qr" //        yoklama açık → QR göster
+  | "kapali" //    yoklama yapılmış ve kapatılmış
+  | "iptal" //     "Bugün bu ders yok" denmiş
+  | "bekliyor" //  ders saati henüz gelmedi
+  | "baslat" //    ders saati geldi, yoklamayı şimdi başlat
+  | "alinmadi"; // GEC_UYARI_DK geçti, yoklama hâlâ yok → kırmızı uyarı
+
+export function ekranKarari(
+  simdi: Simdi,
+  ders: ScheduledLesson,
+  durum: { oturum: { active: boolean } | null; iptal: boolean }
+): EkranKarari {
+  if (durum.oturum?.active) return "qr";
+  if (durum.oturum) return "kapali";
+  if (durum.iptal) return "iptal";
+  const bas = dk(ders.startTime);
+  if (simdi.dakika < bas) return "bekliyor";
+  if (simdi.dakika < bas + GEC_UYARI_DK) return "baslat";
+  return "alinmadi";
+}
