@@ -9,6 +9,10 @@ Ne yapar?
   saatinde, 5 dk sonra ve 10 dk sonra. Biri tutmazsa sıradaki dener. Ekran
   zaten açıksa ya da yoklama yapılıp kapatıldıysa denemeler bir şey yapmaz.
 
+  Yoklama alınmamışsa ekran, o sırada açık olan sunumun ÖNÜNE gelir.
+  Yoklama açıksa (QR okutuluyorsa) sunum bölünmez. Ekran en üstte
+  sabitlenmez: sunuma dönmek için Alt+Tab.
+
   Ders başlayalı 10 dakika olduğu hâlde yoklama yoksa ekranda kırmızı
   "YOKLAMA ALINMADI" uyarısı çıkar. "Yoklamayı Şimdi Başlat" düğmesiyle
   başlatılabilir.
