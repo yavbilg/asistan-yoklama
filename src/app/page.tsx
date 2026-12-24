@@ -117,7 +117,14 @@ export default function AdminPage() {
           <h1 className="text-2xl font-bold text-gray-900">Asistan Yoklama Sistemi</h1>
           <p className="text-gray-500 mt-1">Sakarya Psikiyatri Ana Bilim Dalı</p>
         </div>
-        <div className="flex gap-2 shrink-0">
+        <div className="flex flex-wrap justify-end gap-2">
+          <a
+            href="/ekran-kurulum.zip"
+            download
+            className="text-sm text-blue-700 hover:text-blue-900 border border-blue-300 bg-blue-50 rounded-lg px-3 py-2 whitespace-nowrap"
+          >
+            Sunum Bilgisayarı Kurulumu (zip)
+          </a>
           <Link
             href="/ekran"
             className="text-sm text-gray-600 hover:text-gray-900 border rounded-lg px-3 py-2 whitespace-nowrap"

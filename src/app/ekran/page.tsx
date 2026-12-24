@@ -265,7 +265,8 @@ export default function EkranPage() {
             </p>
             <a
               href="/ekran-kurulum.zip"
-              className="text-gray-400 text-xs underline mt-10 hover:text-gray-600"
+              download
+              className="mt-10 text-sm text-blue-700 border border-blue-300 bg-blue-50 rounded-lg px-4 py-2 hover:bg-blue-100"
             >
               Bu bilgisayarda ders saatinde otomatik açılsın (Windows kurulumu)
             </a>
